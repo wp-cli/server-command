@@ -29,8 +29,10 @@ class Server_Command extends WP_CLI_Command {
 	 * ---
 	 *
 	 * [--docroot=<path>]
-	 * : The path to use as the document root. If the path global parameter is
-	 * set, the default value is it.
+	 * : The path to use as the document root. Defaults to the global `--path`
+	 * parameter when set, otherwise to the directory containing the project
+	 * configuration file, or to the WordPress root if no project configuration
+	 * file is found. Use this option to serve a different webroot explicitly.
 	 *
 	 * [--config=<file>]
 	 * : Configure the server with a specific .ini file.
