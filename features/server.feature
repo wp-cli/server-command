@@ -1,4 +1,3 @@
-@require-php-7.2
 Feature: Serve WordPress locally
 
   Scenario: Vanilla install
