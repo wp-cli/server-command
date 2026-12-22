@@ -102,11 +102,8 @@ add_filter(
 
 add_filter(
 	'option_siteurl',
-	/**
-	 * @param string $url
-	 * @return string
-	 */
 	function ( $url ) {
+		/** @var string $url */
 		if ( ! isset( $GLOBALS['wpcli_server_original_url'] ) ) {
 			get_option( 'home' );  // trigger the option_home filter
 		}
@@ -131,7 +128,7 @@ add_filter( 'got_url_rewrite', '__return_true' );
 
 if ( getenv( 'WPCLI_SERVER_ADAPT_SCHEME' ) ) {
 	ob_start(
-		static function ( $buffer ) {
+		static function ( string $buffer ) {
 			if ( ! isset( $GLOBALS['wpcli_server_original_url'] ) || ! is_string( $GLOBALS['wpcli_server_original_url'] ) ) {
 				return $buffer;
 			}
