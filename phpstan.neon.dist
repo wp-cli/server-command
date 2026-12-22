@@ -1,8 +1,9 @@
 parameters:
-  level: 9
+  level: 10
   paths:
     - src
     - server-command.php
+    - router.php
   scanDirectories:
     - vendor/wp-cli/wp-cli/php
   scanFiles:

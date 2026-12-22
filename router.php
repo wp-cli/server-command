@@ -7,11 +7,20 @@ namespace WP_CLI\Router;
  * This is a copy of WordPress's add_filter() function.
  *
  * We duplicate it because WordPress is not loaded yet.
+ *
+ * @param string   $tag             The name of the filter to add the callback to.
+ * @param callable $function_to_add The callback to be run when the filter is applied.
+ * @param int      $priority        Optional. Order in which the functions are executed. Default 10.
+ * @param int      $accepted_args   Optional. Number of arguments the function accepts. Default 1.
+ * @return true
  */
 function add_filter( $tag, $function_to_add, $priority = 10, $accepted_args = 1 ) {
-	global $wp_filter, $merged_filters;
+	/** @var array<string, array<int, array<string, array{function: callable, accepted_args: int}>>> $wp_filter */
+	global $wp_filter;
+	/** @var array<string, bool> $merged_filters */
+	global $merged_filters;
 
-	$idx = _wp_filter_build_unique_id( $tag, $function_to_add, $priority );
+	$idx = (string) _wp_filter_build_unique_id( $tag, $function_to_add, $priority );
 
 	// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
 	$wp_filter[ $tag ][ $priority ][ $idx ] = array(
@@ -28,6 +37,10 @@ function add_filter( $tag, $function_to_add, $priority = 10, $accepted_args = 1 
  * We duplicate it because WordPress is not loaded yet. It cannot use
  * `WP_CLI::add_wp_hook()` either, as this file is executed by PHP's built-in
  * web server in a separate process where WP-CLI is not loaded.
+ * @param string                                   $tag      Unused. The name of the filter.
+ * @param callable|string|array<int, mixed>|object $callback The callback to identify.
+ * @param int                                      $priority Unused. The filter priority.
+ * @return string|null Unique function identifier, or null if unsupported.
  */
 function _wp_filter_build_unique_id( $tag, $callback, $priority ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed -- $priority retained to match core's _wp_filter_build_unique_id() signature.
 	if ( is_string( $callback ) ) {
@@ -39,7 +52,7 @@ function _wp_filter_build_unique_id( $tag, $callback, $priority ) { // phpcs:ign
 		return (string) spl_object_id( $callback );
 	}
 
-	if ( ! isset( $callback[1] ) || ! is_string( $callback[1] ) ) {
+	if ( ! is_array( $callback ) || ! isset( $callback[0], $callback[1] ) || ! is_string( $callback[1] ) ) {
 		return null;
 	}
 
@@ -54,9 +67,18 @@ function _wp_filter_build_unique_id( $tag, $callback, $priority ) { // phpcs:ign
 	return null;
 }
 
+/**
+ * Extracts the host (and non-80 port, if present) from a URL.
+ *
+ * @param string $url URL to parse.
+ * @return string Host and optional port, or empty string if the URL has no host.
+ */
 function _get_full_host( $url ) {
 	// phpcs:ignore WordPress.WP.AlternativeFunctions.parse_url_parse_url
 	$parsed_url = parse_url( $url );
+	if ( ! is_array( $parsed_url ) || ! isset( $parsed_url['host'] ) ) {
+		return '';
+	}
 
 	$host = $parsed_url['host'];
 	if ( isset( $parsed_url['port'] ) && 80 !== $parsed_url['port'] ) {
@@ -72,7 +94,8 @@ add_filter(
 	function ( $url ) {
 		$GLOBALS['wpcli_server_original_url'] = $url;
 
-		return 'http://' . $_SERVER['HTTP_HOST'];
+		$http_host = isset( $_SERVER['HTTP_HOST'] ) && is_string( $_SERVER['HTTP_HOST'] ) ? $_SERVER['HTTP_HOST'] : '';
+		return 'http://' . $http_host;
 	},
 	20
 );
@@ -80,15 +103,18 @@ add_filter(
 add_filter(
 	'option_siteurl',
 	function ( $url ) {
+		/** @var string $url */
 		if ( ! isset( $GLOBALS['wpcli_server_original_url'] ) ) {
 			get_option( 'home' );  // trigger the option_home filter
 		}
 
-		$home_url_host = _get_full_host( $GLOBALS['wpcli_server_original_url'] );
+		$original_url  = isset( $GLOBALS['wpcli_server_original_url'] ) && is_string( $GLOBALS['wpcli_server_original_url'] ) ? $GLOBALS['wpcli_server_original_url'] : '';
+		$http_host     = isset( $_SERVER['HTTP_HOST'] ) && is_string( $_SERVER['HTTP_HOST'] ) ? $_SERVER['HTTP_HOST'] : '';
+		$home_url_host = _get_full_host( $original_url );
 		$site_url_host = _get_full_host( $url );
 
 		if ( $site_url_host === $home_url_host ) {
-			$url = str_replace( $site_url_host, $_SERVER['HTTP_HOST'], $url );
+			$url = str_replace( $site_url_host, $http_host, $url );
 		}
 
 		$url = str_replace( 'https://', 'http://', $url );
@@ -102,24 +128,28 @@ add_filter( 'got_url_rewrite', '__return_true' );
 
 if ( getenv( 'WPCLI_SERVER_ADAPT_SCHEME' ) ) {
 	ob_start(
-		static function ( $buffer ) {
-			if ( ! isset( $GLOBALS['wpcli_server_original_url'] ) ) {
+		static function ( string $buffer ) {
+			if ( ! isset( $GLOBALS['wpcli_server_original_url'] ) || ! is_string( $GLOBALS['wpcli_server_original_url'] ) ) {
 				return $buffer;
 			}
 			$original_host = _get_full_host( $GLOBALS['wpcli_server_original_url'] );
+			$http_host     = isset( $_SERVER['HTTP_HOST'] ) && is_string( $_SERVER['HTTP_HOST'] ) ? $_SERVER['HTTP_HOST'] : '';
 			return str_replace(
 				'https://' . $original_host,
-				'http://' . $_SERVER['HTTP_HOST'],
+				'http://' . $http_host,
 				$buffer
 			);
 		}
 	);
 }
 
-$_SERVER['SERVER_ADDR'] = gethostbyname( $_SERVER['SERVER_NAME'] );
-$wpcli_server_root      = $_SERVER['DOCUMENT_ROOT'];
+$wpcli_server_name        = isset( $_SERVER['SERVER_NAME'] ) && is_string( $_SERVER['SERVER_NAME'] ) ? $_SERVER['SERVER_NAME'] : '';
+$_SERVER['SERVER_ADDR']   = gethostbyname( $wpcli_server_name );
+$wpcli_server_root        = isset( $_SERVER['DOCUMENT_ROOT'] ) && is_string( $_SERVER['DOCUMENT_ROOT'] ) ? $_SERVER['DOCUMENT_ROOT'] : '';
+$wpcli_server_request_uri = isset( $_SERVER['REQUEST_URI'] ) && is_string( $_SERVER['REQUEST_URI'] ) ? $_SERVER['REQUEST_URI'] : '/';
 // phpcs:ignore WordPress.WP.AlternativeFunctions.parse_url_parse_url
-$wpcli_server_path = '/' . ltrim( parse_url( urldecode( $_SERVER['REQUEST_URI'] ) )['path'], '/' );
+$wpcli_server_parsed_url = parse_url( urldecode( $wpcli_server_request_uri ) );
+$wpcli_server_path       = '/' . ltrim( is_array( $wpcli_server_parsed_url ) && isset( $wpcli_server_parsed_url['path'] ) ? $wpcli_server_parsed_url['path'] : '', '/' );
 
 $wpcli_server_file = $wpcli_server_root . $wpcli_server_path;
 // Normalize slashes for file operations
@@ -164,5 +194,5 @@ if ( $wpcli_server_is_inside_root ) {
 	$_SERVER['PATH_INFO']       = $wpcli_server_path; // Help WordPress parse request
 
 	chdir( $wpcli_server_root );
-	require_once 'index.php';
+	require_once $wpcli_server_root . DIRECTORY_SEPARATOR . 'index.php';
 }
