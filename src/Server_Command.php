@@ -141,7 +141,10 @@ class Server_Command extends WP_CLI_Command {
 
 		$descriptors = array( STDIN, STDOUT, STDERR );
 
-		if ( Utils\get_flag_value( $assoc_args, 'adapt-scheme', false ) ) {
+		$adapt_scheme          = Utils\get_flag_value( $assoc_args, 'adapt-scheme', false );
+		$previous_adapt_scheme = false;
+		if ( $adapt_scheme ) {
+			$previous_adapt_scheme = getenv( 'WPCLI_SERVER_ADAPT_SCHEME' );
 			putenv( 'WPCLI_SERVER_ADAPT_SCHEME=1' );
 		}
 
@@ -151,7 +154,15 @@ class Server_Command extends WP_CLI_Command {
 			$options['bypass_shell'] = true;
 		}
 
-		// @phpstan-ignore argument.type
-		exit( proc_close( proc_open( $cmd, $descriptors, $pipes, null, null, $options ) ) );
+		try {
+			// @phpstan-ignore argument.type
+			$exit_code = proc_close( proc_open( $cmd, $descriptors, $pipes, null, null, $options ) );
+		} finally {
+			if ( $adapt_scheme ) {
+				putenv( false === $previous_adapt_scheme ? 'WPCLI_SERVER_ADAPT_SCHEME' : 'WPCLI_SERVER_ADAPT_SCHEME=' . $previous_adapt_scheme );
+			}
+		}
+
+		WP_CLI::halt( $exit_code );
 	}
 }
