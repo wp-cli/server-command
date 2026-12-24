@@ -75,7 +75,7 @@ Feature: Serve WordPress locally
     Given a WP install
     And a wp-content/mu-plugins/test-https-url.php file:
       """
-      <?php add_filter(
+      <?php add_action(
           'wp_head',
           function () {
               echo '<meta name="test-https" content="https://localhost:8184/wp-content/uploads/test.jpg">';

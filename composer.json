@@ -17,7 +17,7 @@
     "require-dev": {
         "wp-cli/entity-command": "^2 || ^3",
         "wp-cli/rewrite-command": "^2 || ^3",
-        "wp-cli/wp-cli-tests": "^5"
+        "wp-cli/wp-cli-tests": "^5.3.0"
     },
     "config": {
         "process-timeout": 7200,

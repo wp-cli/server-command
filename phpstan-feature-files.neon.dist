@@ -1,0 +1,3 @@
+# Opts this package into the static analysis of the PHP blocks in its feature files.
+#
+# The defaults in `phpstan/feature-files.neon` are applied first.
